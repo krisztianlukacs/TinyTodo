@@ -1,0 +1,22 @@
+# This repository is public: only files that can be published are tracked.
+# Everything below stays on the development machine.
+
+# Local identity / MCP configuration (secrets)
+.project-agent.json
+.mcp.json*
+
+# Private project documentation, agent instructions and knowledge base
+docs/*
+!docs/tinytodo/
+CLAUDE.md
+knowledge/
+knowledgebase.yaml
+graphify-out/
+
+# Local development tooling (installed per machine)
+.githooks/
+scripts/land.sh
+
+# Python
+__pycache__/
+*.pyc

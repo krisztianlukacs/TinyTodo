@@ -1,0 +1,16 @@
+{
+  "type": "library",
+  "local_gate": {
+    "command": "./scripts/run-tests.sh"
+  },
+  "versioning": {
+    "components": [
+      {
+        "name": "tinytodo",
+        "version_file": "tinytodo.py",
+        "paths": ["tinytodo.py", "install.sh"]
+      }
+    ],
+    "changelog_globs": ["docs/*/changelog/*"]
+  }
+}
