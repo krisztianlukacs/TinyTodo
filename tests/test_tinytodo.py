@@ -191,6 +191,11 @@ class TrackerTests(unittest.TestCase):
         for phrase in ("later", "TODO", "to-do", "next steps", "follow-up", "follow up", "not yet", "remaining", "left to do", "out of scope", "known issue", "separately", "később", "következő lépés", "hátra van", "hátravan", "még nincs", "nem készült el", "teendő", "külön ticket", "ismert hiba"):
             result = self.hook(dict(last_assistant_message="Work " + phrase + "."))
             self.assertEqual(json.loads(result.stdout)["decision"], "block", phrase)
+        for phrase in ("teendőlista", "teendőd", "nyitott tétel", "nyitott kérdések", "következő körben", "kimaradt", "függőben", "várakozik", "még nem teszteltem", "hátra maradt", "tennivalók", "ismert hibák"):
+            result = self.hook(dict(last_assistant_message="Munka: " + phrase + "."))
+            self.assertEqual(json.loads(result.stdout)["decision"], "block", phrase)
+        for text in ("A nyitott port zárva.", "Utána kész.", "Majd látjuk: kész.", "A következő fájl kész.", "Kész."):
+            self.assertEqual(self.hook(dict(last_assistant_message=text)).stdout, "", text)
         self.assertEqual(self.hook(dict(last_assistant_message="Completed." )).stdout, "")
         self.assertEqual(self.hook(dict(last_assistant_message="collateral todolist" )).stdout, "")
         self.write(".todo/README.md", "Fresh but not an item")

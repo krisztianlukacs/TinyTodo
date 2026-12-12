@@ -14,7 +14,7 @@ import tempfile
 import time
 import unicodedata
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 ITEM = re.compile(r"^\d{8}-\d{4}-[a-z0-9-]+\.md$")
 TYPES = ("bug", "task", "idea")
@@ -81,8 +81,14 @@ SECRETS = re.compile(
 )
 DEFERRED = re.compile(
     r"(?<!\w)(?:later|to-?do|next steps?|follow[- ]up|not yet|remaining|left to do|"
-    r"out of scope|known issue|separately|később|következő lépés|hátra van|hátravan|"
-    r"még nincs|nem készült el|teendő|külön ticket|ismert hiba)(?!\w)", re.I
+    r"out of scope|known issue|separately)(?!\w)"
+    # Hungarian is agglutinative: stems match with any suffix or compound tail
+    # (teendőlista, következő körben, kimaradt). Measured on 510 Hungarian agent replies;
+    # bare "nyitott" (open port), "utána", "majd" and "következő" were too noisy.
+    r"|(?<!\w)(?:később|teendő|tennivaló|kimarad|várakoz|függőben|el nem végz|"
+    r"nyitott (?:tétel|kérdés|feladat|teendő|pont|ág)|következő (?:lépés|kör)|"
+    r"hátra ?(?:van|maradt|lévő)|még nincs|még nem (?:kész|fut|tesztel|néz|végez|csinál)|"
+    r"nem készült el|külön ticket|ismert hib)\w*", re.I
 )
 
 
