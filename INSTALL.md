@@ -1,6 +1,6 @@
 # Installing TinyTodo — instructions for the AI agent
 
-You were asked to install TinyTodo into the repository you are working in. TinyTodo keeps unfinished bugs, tasks and ideas in `.todo/` (one Markdown file per item) so they are not lost in chat history. Do the steps below in the **root of the repository**.
+You were asked to install TinyTodo into the repository you are working in. TinyTodo keeps unfinished bugs, tasks, ideas and hypotheses in `.todo/` (one Markdown file per item) so they are not lost in chat history. Do the steps below in the **root of the repository**.
 
 ## 1. Run the installer (preferred)
 
