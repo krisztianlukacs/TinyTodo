@@ -168,14 +168,30 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1)
         self.assertNotIn(patterns[0], result.stderr)
 
+    def test_hypothesis_type_round_trip(self):
+        item = todo.add(self.root, "hypothesis", "Cache is the cause", "Test: disable the cache and re-measure.")
+        self.assertIn("hypothesis", todo.TYPES)
+        listed = json.loads(self.cli("list", "--type", "hypothesis", "--json").stdout)
+        self.assertEqual([x["id"] for x in listed], [item["id"]])
+        self.assertEqual(json.loads(self.cli("list", "--type", "bug", "--json").stdout), [])
+        self.assertIn("type: hypothesis", self.cli("show", item["id"]).stdout)
+        self.assertIn("1 hypothesis", self.cli("summary").stdout)
+        exported = json.loads(self.cli("export").stdout)
+        self.assertEqual([x["type"] for x in exported["items"]], ["hypothesis"])
+        todo.close(self.root, item["id"], "Rejected: cache disabled, latency unchanged.")
+        done = json.loads(self.cli("export", "--status", "done").stdout)
+        self.assertEqual([x["type"] for x in done["items"]], ["hypothesis"])
+        self.assertEqual(self.cli("add", "--type", "nonsense", "--title", "x").returncode, 2)
+        self.assertIn("hypothesis", todo.BLOCK)
+
     def test_summary_empty_and_truncation_and_silent_error(self):
         result = self.cli("summary")
         self.assertEqual(result.returncode, 0)
-        self.assertEqual(result.stdout.strip(), "TinyTodo: no open items in .todo/. Record unfinished bugs/tasks/ideas with the todo_add MCP tool (or: python3 .tinytodo/tinytodo.py add ...).")
+        self.assertEqual(result.stdout.strip(), "TinyTodo: no open items in .todo/. Record unfinished bugs/tasks/ideas/hypotheses with the todo_add MCP tool (or: python3 .tinytodo/tinytodo.py add ...).")
         for i in range(22):
             todo.add(self.root, "bug", "Issue {}".format(i))
         result = self.cli("summary")
-        self.assertIn("22 open item(s) in .todo/ (22 bug, 0 task, 0 idea)", result.stdout)
+        self.assertIn("22 open item(s) in .todo/ (22 bug, 0 task, 0 idea, 0 hypothesis)", result.stdout)
         self.assertEqual(len(result.stdout.splitlines()), 22)
         self.assertTrue(result.stdout.endswith("... and 2 more (todo_list)\n"))
         with mock.patch.object(todo, "summary", side_effect=OSError()), contextlib.redirect_stdout(io.StringIO()) as out:
@@ -188,7 +204,7 @@ class TrackerTests(unittest.TestCase):
     def test_stop_hook_phrases_and_recent_items(self):
         result = self.hook(dict(stop_hook_active=True, last_assistant_message="later"))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        for phrase in ("later", "TODO", "to-do", "next steps", "follow-up", "follow up", "not yet", "remaining", "left to do", "out of scope", "known issue", "separately", "később", "következő lépés", "hátra van", "hátravan", "még nincs", "nem készült el", "teendő", "külön ticket", "ismert hiba"):
+        for phrase in ("later", "TODO", "to-do", "next steps", "follow-up", "follow up", "not yet", "remaining", "left to do", "out of scope", "known issue", "separately", "később", "következő lépés", "hátra van", "hátravan", "még nincs", "nem készült el", "teendő", "külön ticket", "ismert hiba", "hypothesis", "Hypotheses", "hipotézis", "Hipotézis", "hipotezis", "Hypothesis (not verified):"):
             result = self.hook(dict(last_assistant_message="Work " + phrase + "."))
             self.assertEqual(json.loads(result.stdout)["decision"], "block", phrase)
         self.assertEqual(self.hook(dict(last_assistant_message="Completed." )).stdout, "")

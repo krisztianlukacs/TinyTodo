@@ -1,6 +1,6 @@
 # TinyTodo
 
-The simplest possible bug / task / idea tracker for AI coding agents, installed into any repository in one line.
+The simplest possible bug / task / idea / hypothesis tracker for AI coding agents, installed into any repository in one line.
 
 AI agents notice bugs and say "next step: …" all the time, and on a fresh server without any process those findings disappear into the chat history. TinyTodo gives the agent a place to put them (`.todo/`, one Markdown file per item), a rule that makes recording mandatory, and a reminder at the start and end of each session.
 
@@ -54,7 +54,7 @@ python3 .tinytodo/tinytodo.py export                     # JSON, for migration
 ```markdown
 ---
 id: 20261212-1430-login-timeout-is-not-retried
-type: bug          # bug | task | idea
+type: bug          # bug | task | idea | hypothesis
 status: open       # open | done | dropped
 priority: normal   # high | normal | low
 created: 2026-12-12T14:30:05Z
@@ -79,7 +79,7 @@ This is what the installer puts into `AGENTS.md` (copy it by hand if you cannot 
 ```
 ## Unfinished work goes into TinyTodo, never only into chat
 
-This repository tracks bugs, tasks and ideas in `.todo/`, one Markdown file per item (closed ones in `.todo/done/`). Chat history gets lost; `.todo/` does not.
+This repository tracks bugs, tasks, ideas and hypotheses in `.todo/`, one Markdown file per item (closed ones in `.todo/done/`). Chat history gets lost; `.todo/` does not.
 
 **At the start of every session** look at the open items: MCP tool `todo_list`, or `python3 .tinytodo/tinytodo.py list`.
 
@@ -87,7 +87,8 @@ This repository tracks bugs, tasks and ideas in `.todo/`, one Markdown file per 
 1. you notice a bug that you do not fix right now (`bug`);
 2. you are about to write "later", "next step", "TODO", "follow-up" or "not done yet": your final summary may not mention unfinished work that has no `.todo/` item;
 3. the user asked for something that you did not start (`task`);
-4. you have an improvement idea worth keeping (`idea`).
+4. you have an improvement idea worth keeping (`idea`);
+5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):", "hipotézis"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
 
 **How:** MCP tool `todo_add`, or `python3 .tinytodo/tinytodo.py add --type bug --title "..." --body "..."`. Search first (`todo_search`) and extend an existing item instead of creating a duplicate. Write items in English; include where (file:line), how to reproduce, and a fix idea. Never put secrets (tokens, passwords, keys) into an item.
 
