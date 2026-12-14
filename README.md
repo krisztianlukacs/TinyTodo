@@ -115,3 +115,7 @@ python3 -W error -m unittest discover -s tests -v
 ```
 
 The version lives only in `tinytodo.py` (`__version__`). Changelog: `docs/tinytodo/changelog/`.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The installed copy `.tinytodo/tinytodo.py` carries the license notice in its header, which is all the license asks for.
