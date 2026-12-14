@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/krisztianlukacs/TinyTodo/main/insta
 
 Add `-s -- --gemini` after `sh` if this repository is used with Gemini CLI (`... | sh -s -- --gemini`). The installer is idempotent: running it again upgrades TinyTodo and changes nothing else.
 
-It needs a current `python3` and `curl` or `wget`. If it succeeds, go to step 3.
+It needs `python3` (3.11 or newer) and `curl` or `wget`. If it succeeds, go to step 3.
 
 ## 2. Manual fallback (only if step 1 is impossible)
 
