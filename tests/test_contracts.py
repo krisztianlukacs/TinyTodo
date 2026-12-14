@@ -24,6 +24,17 @@ class ReadmeBlockTest(unittest.TestCase):
         self.assertEqual(m.group(1), todo.BLOCK)
 
 
+class LicenseTest(unittest.TestCase):
+    def test_license_file_and_tool_header_agree(self):
+        license_text = (REPO / "LICENSE").read_text(encoding="utf-8")
+        self.assertTrue(license_text.startswith("MIT License\n"))
+        holder = re.search(r"^Copyright \(c\) .+$", license_text, re.M).group(0)
+        # The installer copies only tinytodo.py, so the notice must travel inside it.
+        head = (REPO / "tinytodo.py").read_text(encoding="utf-8").splitlines()[:4]
+        self.assertIn("# SPDX-License-Identifier: MIT", head)
+        self.assertTrue(any(line.startswith("# " + holder) for line in head), head)
+
+
 class FileModeTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

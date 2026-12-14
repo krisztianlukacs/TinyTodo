@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Webb & Flow Ltd. Full text: https://github.com/krisztianlukacs/TinyTodo/blob/main/LICENSE
 """TinyTodo: a repository-local Markdown tracker, CLI and stdio MCP server."""
 from __future__ import annotations
 
@@ -14,7 +16,7 @@ import tempfile
 import time
 import unicodedata
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 
 ITEM = re.compile(r"^\d{8}-\d{4}-[a-z0-9-]+\.md$")
 TYPES = ("bug", "task", "idea", "hypothesis")
