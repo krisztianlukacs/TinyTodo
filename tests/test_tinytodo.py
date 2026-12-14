@@ -204,7 +204,7 @@ class TrackerTests(unittest.TestCase):
     def test_stop_hook_phrases_and_recent_items(self):
         result = self.hook(dict(stop_hook_active=True, last_assistant_message="later"))
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
-        for phrase in ("later", "TODO", "to-do", "next steps", "follow-up", "follow up", "not yet", "remaining", "left to do", "out of scope", "known issue", "separately", "később", "következő lépés", "hátra van", "hátravan", "még nincs", "nem készült el", "teendő", "külön ticket", "ismert hiba", "hypothesis", "Hypotheses", "hipotézis", "Hipotézis", "hipotezis", "Hypothesis (not verified):"):
+        for phrase in ("later", "TODO", "to-do", "next steps", "follow-up", "follow up", "not yet", "remaining", "left to do", "out of scope", "known issue", "separately", "hypothesis", "Hypotheses", "Hypothesis (not verified):"):
             result = self.hook(dict(last_assistant_message="Work " + phrase + "."))
             self.assertEqual(json.loads(result.stdout)["decision"], "block", phrase)
         self.assertEqual(self.hook(dict(last_assistant_message="Completed." )).stdout, "")
@@ -220,6 +220,56 @@ class TrackerTests(unittest.TestCase):
         self.assertEqual(self.hook(dict(last_assistant_message="later")).stdout, "")
         result = self.cli("stop-hook", input="garbage")
         self.assertEqual((result.returncode, result.stdout, result.stderr), (0, "", ""))
+
+    def test_stop_hook_ignores_words_not_built_in(self):
+        for phrase in ("parked", "postponed"):
+            self.assertEqual(self.hook(dict(last_assistant_message="Work " + phrase + ".")).stdout, "", phrase)
+
+    def test_config_extends_words_stems_and_regex(self):
+        self.write(".tinytodo/config.toml", "[stop_hook]\nwords = [\"parked\"]\nstems = [\"postpon\", \"deferr\"]\nregex = ['open (?:question|item)s?']\n")
+        for text in ("We parked it.", "Postponed to Monday.", "postponing", "deferred", "Deferrals", "Two open questions remain", "And later."):
+            self.assertIn("block", self.hook(dict(last_assistant_message=text)).stdout, text)
+        for text in ("unparked", "Port 443 is open.", "Completed."):
+            self.assertEqual(self.hook(dict(last_assistant_message=text)).stdout, "", text)
+        self.assertNotIn("WARNING", self.cli("summary").stdout)
+
+    def test_config_replace_mode(self):
+        self.write(".tinytodo/config.toml", '[stop_hook]\nmode = "replace"\nwords = ["parked"]\n')
+        self.assertIn("block", self.hook(dict(last_assistant_message="parked")).stdout)
+        self.assertEqual(self.hook(dict(last_assistant_message="later")).stdout, "")
+
+    def test_broken_config_is_reported_and_built_ins_stay(self):
+        cases = {
+            "[stop_hook\n": "using the built-in words only",
+            "stop_hook = 3\n": "must be a table",
+            '[stop_hook]\nmode = "both"\n': "mode must be extend or replace",
+            '[stop_hook]\nregex = ["(unclosed"]\n': "does not compile",
+            '[stop_hook]\nwords = "parked"\n': "must be a list",
+            '[stop_hook]\nmode = "replace"\nregex = ["(bad"]\n': "no usable entry",
+            '[stop_hook]\nstem = ["x"]\n': "unknown [stop_hook] key",
+        }
+        for text, warning in cases.items():
+            self.write(".tinytodo/config.toml", text)
+            self.assertIn("block", self.hook(dict(last_assistant_message="later")).stdout, text)
+            summary = self.cli("summary")
+            self.assertEqual(summary.returncode, 0)
+            self.assertTrue(summary.stdout.startswith("TinyTodo WARNING: .tinytodo/config.toml"), text)
+            self.assertIn(warning, summary.stdout, text)
+        self.write(".tinytodo/config.toml", '[stop_hook]\nregex = ["(bad", "parked"]\n')
+        self.assertIn("block", self.hook(dict(last_assistant_message="parked")).stdout)
+
+    def test_stop_hook_check_command(self):
+        self.write(".tinytodo/config.toml", '[stop_hook]\nstems = ["postpon"]\n')
+        result = self.cli("stop-hook", "--check", "We postponed it.")
+        self.assertEqual((result.returncode, result.stdout), (0, "match: postponed\n"))
+        result = self.cli("stop-hook", "--check", "All done.")
+        self.assertEqual((result.returncode, result.stdout), (1, "no match\n"))
+        result = self.cli("stop-hook", "--check", "-", input="next steps: none")
+        self.assertEqual((result.returncode, result.stdout), (0, "match: next steps\n"))
+        self.write(".tinytodo/config.toml", "[stop_hook\n")
+        result = self.cli("stop-hook", "--check", "later")
+        self.assertEqual(result.returncode, 0)
+        self.assertIn("warning: .tinytodo/config.toml", result.stderr)
 
     def test_stop_hook_transcript_tail_last_assistant(self):
         path = self.root / "transcript.jsonl"

@@ -4,7 +4,7 @@ The simplest possible bug / task / idea / hypothesis tracker for AI coding agent
 
 AI agents notice bugs and say "next step: …" all the time, and on a fresh server without any process those findings disappear into the chat history. TinyTodo gives the agent a place to put them (`.todo/`, one Markdown file per item), a rule that makes recording mandatory, and a reminder at the start and end of each session.
 
-- **One file, no dependencies:** `tinytodo.py`, Python 3 standard library only (built for current Python; older 3.x versions usually work too). It is the CLI, the stdio MCP server, the installer and the Claude Code hooks.
+- **One file, no dependencies:** `tinytodo.py`, Python 3.11+ standard library only. It is the CLI, the stdio MCP server, the installer and the Claude Code hooks.
 - **Plain files:** items are Markdown with a small front matter; any agent can read and write them even without the tool, and they diff nicely in git.
 - **Works with any agent:** Claude Code, Codex, Gemini CLI, Cursor (anything that reads `AGENTS.md` or speaks MCP).
 - **Leaves cleanly:** when the project grows up and moves to a real tracker, `export` gives you JSON and `uninstall --migrated-to …` removes every trace.
@@ -47,6 +47,33 @@ python3 .tinytodo/tinytodo.py close 20261212-1430 --resolution "Fixed in a1b2c3d
 python3 .tinytodo/tinytodo.py export                     # JSON, for migration
 ```
 
+## Stop-hook words per project
+
+The Stop hook looks for deferred-work wording in the agent's last message ("later", "next steps",
+"TODO", "follow-up", "not yet", "known issue", "hypothesis", …: English, built in). A project can
+add its own words, for example for another language, in `.tinytodo/config.toml` (commit it; the
+installer never touches it):
+
+```toml
+[stop_hook]
+mode = "extend"                   # "extend" the built-in English words (default) or "replace" them
+words = ["parked", "punted"]      # whole words or phrases, case-insensitive
+stems = ["deferr", "postpon"]     # word start + any suffix or compound tail (agglutinative languages)
+regex = ['open (?:question|item)s?']   # raw Python regular expressions
+```
+
+Test the words before relying on them; exit 0 = the hook would fire:
+
+```sh
+python3 .tinytodo/tinytodo.py stop-hook --check "We postponed the migration."   # match: postponed
+python3 .tinytodo/tinytodo.py stop-hook --check - < replies.txt
+```
+
+A broken config never switches the hook off silently: the invalid entry (or the whole file) is
+skipped, the built-in words stay active, and the session-start summary starts with a
+`TinyTodo WARNING:` line naming the problem. Keep words specific: a word that also appears in
+normal finished work (for example "open" for an open port) makes the hook fire on every reply.
+
 ## Item format
 
 `.todo/<YYYYMMDD-HHMM>-<slug>.md` (UTC creation time + slug of the title); closed items live in `.todo/done/`.
@@ -88,7 +115,7 @@ This repository tracks bugs, tasks, ideas and hypotheses in `.todo/`, one Markdo
 2. you are about to write "later", "next step", "TODO", "follow-up" or "not done yet": your final summary may not mention unfinished work that has no `.todo/` item;
 3. the user asked for something that you did not start (`task`);
 4. you have an improvement idea worth keeping (`idea`);
-5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):", "hipotézis"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
+5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
 
 **How:** MCP tool `todo_add`, or `python3 .tinytodo/tinytodo.py add --type bug --title "..." --body "..."`. Search first (`todo_search`) and extend an existing item instead of creating a duplicate. Write items in English; include where (file:line), how to reproduce, and a fix idea. Never put secrets (tokens, passwords, keys) into an item.
 

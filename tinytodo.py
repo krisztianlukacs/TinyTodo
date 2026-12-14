@@ -13,10 +13,11 @@ import re
 import shutil
 import sys
 import tempfile
+import tomllib
 import time
 import unicodedata
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 
 ITEM = re.compile(r"^\d{8}-\d{4}-[a-z0-9-]+\.md$")
 TYPES = ("bug", "task", "idea", "hypothesis")
@@ -34,7 +35,7 @@ This repository tracks bugs, tasks, ideas and hypotheses in `.todo/`, one Markdo
 2. you are about to write "later", "next step", "TODO", "follow-up" or "not done yet": your final summary may not mention unfinished work that has no `.todo/` item;
 3. the user asked for something that you did not start (`task`);
 4. you have an improvement idea worth keeping (`idea`);
-5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):", "hipotézis"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
+5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
 
 **How:** MCP tool `todo_add`, or `python3 .tinytodo/tinytodo.py add --type bug --title "..." --body "..."`. Search first (`todo_search`) and extend an existing item instead of creating a duplicate. Write items in English; include where (file:line), how to reproduce, and a fix idea. Never put secrets (tokens, passwords, keys) into an item.
 
@@ -82,11 +83,13 @@ SECRETS = re.compile(
     r"|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|xox[abprs]-[A-Za-z0-9-]{10,}"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----|eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\."
 )
-DEFERRED = re.compile(
+DEFERRED_DEFAULT = (
     r"(?<!\w)(?:later|to-?do|next steps?|follow[- ]up|not yet|remaining|left to do|"
-    r"out of scope|known issue|separately|hypothes[ie]s|hipot[eé]zis|később|következő lépés|hátra van|hátravan|"
-    r"még nincs|nem készült el|teendő|külön ticket|ismert hiba)(?!\w)", re.I
+    r"out of scope|known issue|separately|hypothes[ie]s)(?!\w)"
 )
+DEFERRED = re.compile(DEFERRED_DEFAULT, re.I)
+CONFIG = ".tinytodo/config.toml"
+CONFIG_MODES = ("extend", "replace")
 
 
 class TodoError(Exception):
@@ -191,6 +194,53 @@ def render(meta, title, body):
         "---\n# " + single(title)[:200] + "\n\n" + body.strip() + "\n"
 
 
+def deferred_pattern(root):
+    """The stop hook's pattern: the built-in English words, extended or replaced by the project's
+    own [stop_hook] table in .tinytodo/config.toml. Returns (pattern, warnings); a broken config
+    or entry never disables the hook silently: it is skipped and reported."""
+    path = Path(root) / CONFIG
+    if not path.exists():
+        return DEFERRED, []
+    try:
+        data = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+        return DEFERRED, ["{}: {} (using the built-in words only)".format(CONFIG, exc)]
+    table = data.get("stop_hook", {})
+    if not isinstance(table, dict):
+        return DEFERRED, ["{}: [stop_hook] must be a table (using the built-in words only)".format(CONFIG)]
+    warnings, parts = [], []
+    unknown = sorted(set(table) - {"mode", "words", "stems", "regex"})
+    if unknown:
+        warnings.append("{}: unknown [stop_hook] key(s) ignored: {}".format(CONFIG, ", ".join(unknown)))
+    mode = table.get("mode", "extend")
+    if mode not in CONFIG_MODES:
+        warnings.append("{}: mode must be extend or replace, not {!r} (using extend)".format(CONFIG, mode))
+        mode = "extend"
+    for key in ("words", "stems", "regex"):
+        values = table.get(key, [])
+        if not isinstance(values, list) or not all(isinstance(v, str) and v.strip() for v in values):
+            warnings.append("{}: {} must be a list of non-empty strings (ignored)".format(CONFIG, key))
+            continue
+        for value in values:
+            if key == "words":       # whole word or phrase
+                part = r"(?<!\w)" + re.escape(value.strip()) + r"(?!\w)"
+            elif key == "stems":     # word start, any suffix or compound tail
+                part = r"(?<!\w)" + re.escape(value.strip()) + r"\w*"
+            else:
+                part = value
+            try:
+                re.compile(part, re.I)
+            except re.error as exc:
+                warnings.append("{}: regex {!r} does not compile: {} (ignored)".format(CONFIG, value, exc))
+                continue
+            parts.append("(?:" + part + ")")
+    if mode == "replace" and not parts:
+        warnings.append("{}: mode = replace with no usable entry (using the built-in words)".format(CONFIG))
+        mode = "extend"
+    base = [] if mode == "replace" else ["(?:" + DEFERRED_DEFAULT + ")"]
+    return re.compile("|".join(base + parts), re.I), warnings
+
+
 def item_paths(root, status="all"):
     folders = [root / ".todo"] if status == "open" else [root / ".todo/done"] if status == "done" else [root / ".todo", root / ".todo/done"]
     return [p for folder in folders if folder.is_dir() for p in folder.iterdir()
@@ -285,6 +335,16 @@ def lines(items):
 
 
 def summary(root):
+    try:
+        warnings = deferred_pattern(root)[1]
+    except Exception as exc:  # the summary must never fail on the config
+        warnings = ["{}: {}".format(CONFIG, exc)]
+    notes = ["TinyTodo WARNING: " + w for w in warnings]
+    text = _summary(root)
+    return "\n".join(notes + [text]) if notes else text
+
+
+def _summary(root):
     items = list_items(root)
     if not items:
         return "TinyTodo: no open items in .todo/. Record unfinished bugs/tasks/ideas/hypotheses with the todo_add MCP tool (or: python3 .tinytodo/tinytodo.py add ...)."
@@ -323,7 +383,7 @@ def assistant_text(payload):
 def stop_hook(root, payload):
     if payload.get("stop_hook_active"):
         return None
-    match = DEFERRED.search(assistant_text(payload))
+    match = deferred_pattern(root)[0].search(assistant_text(payload))
     if match and not any(p.stat().st_mtime >= time.time() - 900 for p in item_paths(root)):
         return dict(decision="block", reason='TinyTodo: your last message mentions unfinished work (e.g. "{}"). Record each unfinished bug/task/idea/hypothesis with todo_add (search first with todo_search) before ending, or reply that everything mentioned is already recorded or done.'.format(match.group()))
     return None
@@ -633,8 +693,11 @@ def parser():
     cmd = commands.add_parser("search")
     cmd.add_argument("query")
     cmd.add_argument("--all", action="store_true")
-    for name in ("summary", "stop-hook", "mcp"):
+    for name in ("summary", "mcp"):
         commands.add_parser(name)
+    cmd = commands.add_parser("stop-hook")
+    cmd.add_argument("--check", metavar="TEXT",
+                     help="test the stop-hook words on TEXT ('-' = stdin): prints the match, exit 0; no match, exit 1")
     cmd = commands.add_parser("install")
     cmd.add_argument("--gemini", action="store_true")
     cmd.add_argument("--no-claude-hooks", action="store_true")
@@ -650,6 +713,14 @@ def main(argv=None):
         root = find_root(args.root, args.command in ("install", "uninstall"))
         if args.command == "summary":
             print(summary(root))
+        elif args.command == "stop-hook" and args.check is not None:
+            pattern, warnings = deferred_pattern(root)
+            for warning in warnings:
+                print("warning: " + warning, file=sys.stderr)
+            text = sys.stdin.read() if args.check == "-" else args.check
+            match = pattern.search(text)
+            print("match: " + match.group() if match else "no match")
+            return 0 if match else 1
         elif args.command == "stop-hook":
             response = stop_hook(root, json.load(sys.stdin))
             if response:
@@ -678,7 +749,7 @@ def main(argv=None):
             uninstall(root, args.migrated_to, args.force)
         return 0
     except Exception as exc:
-        if args.command in ("summary", "stop-hook"):
+        if args.command == "summary" or (args.command == "stop-hook" and args.check is None):
             return 0
         print("tinytodo: " + (str(exc) if isinstance(exc, TodoError) else "{}: {}".format(type(exc).__name__, exc)), file=sys.stderr)
         return 1

@@ -22,6 +22,10 @@ if ! command -v python3 >/dev/null 2>&1; then
     echo "tinytodo: python3 not found. Follow the manual steps in INSTALL.md instead." >&2
     exit 2
 fi
+if ! python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'; then
+    echo "tinytodo: python3 is older than 3.11 (TinyTodo needs tomllib). Upgrade Python or follow INSTALL.md." >&2
+    exit 2
+fi
 
 mkdir -p .tinytodo
 TMP=".tinytodo/tinytodo.py.download"
