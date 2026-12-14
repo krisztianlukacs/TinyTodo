@@ -1,4 +1,6 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
+# Copyright (c) 2026 Webb & Flow Ltd. Full text: https://github.com/krisztianlukacs/TinyTodo/blob/main/LICENSE
 """TinyTodo: a repository-local Markdown tracker, CLI and stdio MCP server."""
 from __future__ import annotations
 
@@ -14,16 +16,16 @@ import tempfile
 import time
 import unicodedata
 
-__version__ = "0.1.1"
+__version__ = "0.2.2"
 
 ITEM = re.compile(r"^\d{8}-\d{4}-[a-z0-9-]+\.md$")
-TYPES = ("bug", "task", "idea")
+TYPES = ("bug", "task", "idea", "hypothesis")
 PRIORITIES = ("high", "normal", "low")
 SUPPORTED = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
 BEGIN, END = "<!-- tinytodo:begin -->", "<!-- tinytodo:end -->"
 BLOCK = '''## Unfinished work goes into TinyTodo, never only into chat
 
-This repository tracks bugs, tasks and ideas in `.todo/`, one Markdown file per item (closed ones in `.todo/done/`). Chat history gets lost; `.todo/` does not.
+This repository tracks bugs, tasks, ideas and hypotheses in `.todo/`, one Markdown file per item (closed ones in `.todo/done/`). Chat history gets lost; `.todo/` does not.
 
 **At the start of every session** look at the open items: MCP tool `todo_list`, or `python3 .tinytodo/tinytodo.py list`.
 
@@ -31,7 +33,8 @@ This repository tracks bugs, tasks and ideas in `.todo/`, one Markdown file per 
 1. you notice a bug that you do not fix right now (`bug`);
 2. you are about to write "later", "next step", "TODO", "follow-up" or "not done yet": your final summary may not mention unfinished work that has no `.todo/` item;
 3. the user asked for something that you did not start (`task`);
-4. you have an improvement idea worth keeping (`idea`).
+4. you have an improvement idea worth keeping (`idea`);
+5. you state a hypothesis (an unproven claim, "Hypothesis (not verified):", "hipotézis"): record it as type `hypothesis` with how to test it, and close it with the result (confirmed / rejected + evidence).
 
 **How:** MCP tool `todo_add`, or `python3 .tinytodo/tinytodo.py add --type bug --title "..." --body "..."`. Search first (`todo_search`) and extend an existing item instead of creating a duplicate. Write items in English; include where (file:line), how to reproduce, and a fix idea. Never put secrets (tokens, passwords, keys) into an item.
 
@@ -64,7 +67,7 @@ Reproduce: interrupt the login request.
 Fix idea: retry transient timeouts.
 ```
 
-Types: bug, task, idea. Status: open, done, dropped. Priority: high, normal,
+Types: bug, task, idea, hypothesis. Status: open, done, dropped. Priority: high, normal,
 low (default normal). Values are single lines; by is free text. The first
 # heading after frontmatter is the title; the rest is free Markdown.
 Unknown frontmatter keys are preserved. Missing keys are allowed.
@@ -81,11 +84,11 @@ SECRETS = re.compile(
 )
 DEFERRED = re.compile(
     r"(?<!\w)(?:later|to-?do|next steps?|follow[- ]up|not yet|remaining|left to do|"
-    r"out of scope|known issue|separately)(?!\w)"
+    r"out of scope|known issue|separately|hypothes[ie]s)(?!\w)"
     # Hungarian is agglutinative: stems match with any suffix or compound tail
-    # (teendőlista, következő körben, kimaradt). Measured on 510 Hungarian agent replies;
-    # bare "nyitott" (open port), "utána", "majd" and "következő" were too noisy.
-    r"|(?<!\w)(?:később|teendő|tennivaló|kimarad|várakoz|függőben|el nem végz|"
+    # (teendőlista, következő körben, kimaradt, hipotézisek). Measured on 510 Hungarian agent
+    # replies; bare "nyitott" (open port), "utána", "majd" and "következő" were too noisy.
+    r"|(?<!\w)(?:később|teendő|tennivaló|kimarad|várakoz|függőben|el nem végz|hipot[eé]zis|"
     r"nyitott (?:tétel|kérdés|feladat|teendő|pont|ág)|következő (?:lépés|kör)|"
     r"hátra ?(?:van|maradt|lévő)|még nincs|még nem (?:kész|fut|tesztel|néz|végez|csinál)|"
     r"nem készült el|külön ticket|ismert hib)\w*", re.I
@@ -290,9 +293,9 @@ def lines(items):
 def summary(root):
     items = list_items(root)
     if not items:
-        return "TinyTodo: no open items in .todo/. Record unfinished bugs/tasks/ideas with the todo_add MCP tool (or: python3 .tinytodo/tinytodo.py add ...)."
+        return "TinyTodo: no open items in .todo/. Record unfinished bugs/tasks/ideas/hypotheses with the todo_add MCP tool (or: python3 .tinytodo/tinytodo.py add ...)."
     counts = [sum(item["type"] == kind for item in items) for kind in TYPES]
-    output = ["TinyTodo: {} open item(s) in .todo/ ({} bug, {} task, {} idea). Review them before starting; close what you finish with todo_close.".format(len(items), *counts)]
+    output = ["TinyTodo: {} open item(s) in .todo/ ({} bug, {} task, {} idea, {} hypothesis). Review them before starting; close what you finish with todo_close.".format(len(items), *counts)]
     output.extend("- {id} [{type}/{priority}] {title}".format(**item) for item in items[:20])
     if len(items) > 20:
         output.append("... and {} more (todo_list)".format(len(items) - 20))
@@ -328,7 +331,7 @@ def stop_hook(root, payload):
         return None
     match = DEFERRED.search(assistant_text(payload))
     if match and not any(p.stat().st_mtime >= time.time() - 900 for p in item_paths(root)):
-        return dict(decision="block", reason='TinyTodo: your last message mentions unfinished work (e.g. "{}"). Record each unfinished bug/task/idea with todo_add (search first with todo_search) before ending, or reply that everything mentioned is already recorded or done.'.format(match.group()))
+        return dict(decision="block", reason='TinyTodo: your last message mentions unfinished work (e.g. "{}"). Record each unfinished bug/task/idea/hypothesis with todo_add (search first with todo_search) before ending, or reply that everything mentioned is already recorded or done.'.format(match.group()))
     return None
 
 
@@ -514,7 +517,7 @@ def string(enum=None, description=None):
 
 
 TOOLS = [
-    dict(name="todo_add", description="Record a bug, task or idea you are NOT finishing right now so it is not lost in chat history. Search first with todo_search to avoid duplicates. Never include secrets.", inputSchema=schema(dict(type=string(TYPES), title=string(), body=string(description="Markdown: where (file:line), how to reproduce, and a fix idea."), priority=string(PRIORITIES), by=string()), ("type", "title", "body"))),
+    dict(name="todo_add", description="Record a bug, task, idea or hypothesis (an unproven claim, with how to test it) you are NOT finishing right now so it is not lost in chat history. Search first with todo_search to avoid duplicates. Never include secrets.", inputSchema=schema(dict(type=string(TYPES), title=string(), body=string(description="Markdown: where (file:line), how to reproduce, and a fix idea."), priority=string(PRIORITIES), by=string()), ("type", "title", "body"))),
     dict(name="todo_list", description="Review open work at the start of a session; optionally inspect closed items.", inputSchema=schema(dict(status=dict(string(("open", "done", "all")), default="open"), type=string(TYPES)))),
     dict(name="todo_show", description="Read an item before investigating or closing it. Accepts a unique id prefix or substring.", inputSchema=schema(dict(id=string()), ("id",))),
     dict(name="todo_close", description="Close finished work with evidence (commit or file:line), or explain why it was dropped. Never include secrets.", inputSchema=schema(dict(id=string(), resolution=string(description="What fixed it (commit or file:line), or why dropped."), status=dict(string(("done", "dropped")), default="done"), by=string()), ("id", "resolution"))),
@@ -580,7 +583,7 @@ def mcp(root):
                         if isinstance(info, dict):
                             client = " ".join(str(info[key]) for key in ("name", "version") if info.get(key)) or "mcp"
                         version = params.get("protocolVersion")
-                        response["result"] = dict(protocolVersion=version if version in SUPPORTED else "2025-06-18", capabilities={"tools": {}}, serverInfo=dict(name="tinytodo", version=__version__), instructions="TinyTodo tracks repository bugs, tasks and ideas in .todo/ Markdown files. Review open items at session start, search before recording duplicates, record unfinished work before ending, and close completed items with evidence. Never record secrets.")
+                        response["result"] = dict(protocolVersion=version if version in SUPPORTED else "2025-06-18", capabilities={"tools": {}}, serverInfo=dict(name="tinytodo", version=__version__), instructions="TinyTodo tracks repository bugs, tasks, ideas and hypotheses in .todo/ Markdown files. Review open items at session start, search before recording duplicates, record unfinished work before ending, and close completed items with evidence. Never record secrets.")
                     elif method == "ping":
                         response["result"] = {}
                     elif method == "tools/list":
